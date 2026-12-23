@@ -130,13 +130,6 @@ impl Validate for PQSignature {
 
         let mut errors = Vec::new();
 
-        if self.scheme != PQ_SCHEME_FALCON1024 {
-            errors.push(format!(
-                "Unsupported PQ scheme {:?}",
-                String::from_utf8_lossy(&self.scheme)
-            ));
-        }
-
         if self.public_key.is_empty() {
             errors.push("PQ signature public key cannot be empty".to_string());
         } else if self.scheme == PQ_SCHEME_FALCON1024
@@ -354,13 +347,16 @@ mod tests {
     }
 
     #[test]
-    fn rejects_an_unsupported_scheme() {
-        let pqsig = PQSignature {
+    fn accepts_any_two_byte_scheme() {
+        let mut pqsig = PQSignature {
             scheme: *b"f2",
             ..payment_signature()
         };
+        pqsig.salt = canonical_pq_address(&pqsig.scheme, &pqsig.public_key)
+            .unwrap()
+            .0;
 
-        assert!(pqsig.validate().is_err());
+        assert!(pqsig.validate().is_ok());
     }
 
     #[test]

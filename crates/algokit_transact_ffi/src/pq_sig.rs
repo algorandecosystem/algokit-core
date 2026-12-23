@@ -43,9 +43,8 @@ impl TryFrom<PqSignature> for algokit_transact::PQSignature {
             signature: value.signature,
             salt: value.salt,
         };
-        // Reject signatures that algod would never accept: unsupported scheme,
-        // missing or wrong-length public key, empty signature, or a salt
-        // deriving an Ed25519-point address.
+        // Reject malformed signatures: missing or wrong-length public key,
+        // empty signature, or a salt deriving an Ed25519-point address.
         pq_signature
             .validate()
             .map_err(|errors| AlgoKitTransactError::DecodingError {
@@ -143,18 +142,14 @@ mod tests {
     }
 
     #[test]
-    fn rejects_unsupported_scheme() {
-        let pq = PqSignature {
-            scheme: b"f2".to_vec(),
-            ..valid_pq_signature()
-        };
-        let err = algokit_transact::PQSignature::try_from(pq)
-            .expect_err("an unsupported 2-byte scheme must be rejected");
-        assert!(
-            err.to_string().contains("PQ signature validation failed")
-                && err.to_string().contains("Unsupported PQ scheme"),
-            "unexpected error: {err}"
-        );
+    fn accepts_any_two_byte_scheme() {
+        let pq = valid_pq_signature();
+        let txn: Transaction = TransactionMother::simple_payment().build().unwrap().into();
+        let signed = pq_sign_transaction(pq.public_key, pq.signature, b"f2".to_vec(), txn).unwrap();
+        let got = signed.pq_signature.unwrap();
+        assert_eq!(got.scheme, b"f2");
+        let core: algokit_transact::PQSignature = got.try_into().unwrap();
+        assert_eq!(core.scheme, *b"f2");
     }
 
     #[test]
