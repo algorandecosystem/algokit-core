@@ -156,6 +156,7 @@ fn fixed<const N: usize>(bytes: &[u8], what: &str) -> Result<[u8; N], AlgoKitFal
 pub fn falcon1024_account_from_mnemonic(
     mnemonic: String,
 ) -> Result<Falcon1024Account, AlgoKitFalcon1024Error> {
+    let mnemonic = Zeroizing::new(mnemonic);
     rust_falcon::account_from_mnemonic(&mnemonic)
         .map(Into::into)
         .map_err(Into::into)

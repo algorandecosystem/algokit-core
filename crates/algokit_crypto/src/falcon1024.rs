@@ -47,7 +47,24 @@ use crate::hash::sha512_256;
 #[cfg(feature = "falcon")]
 pub use algorand_falcon::Error as FalconError;
 #[cfg(feature = "falcon")]
-pub use det1024::{PRIVATE_KEY_SIZE, PUBLIC_KEY_SIZE, PrivateKey, PublicKey, SIGNATURE_MAX_SIZE};
+pub use det1024::{PrivateKey, PublicKey};
+
+/// Byte length of a Falcon-1024 public key.
+pub const PUBLIC_KEY_SIZE: usize = 1793;
+
+/// Byte length of a Falcon-1024 private key.
+pub const PRIVATE_KEY_SIZE: usize = 2305;
+
+/// Upper bound on the byte length of a compressed Falcon-1024 signature.
+pub const SIGNATURE_MAX_SIZE: usize = 1423;
+
+// Keep the always-available constants in sync with `algorand_falcon::det1024`.
+#[cfg(feature = "falcon")]
+const _: () = {
+    assert!(PUBLIC_KEY_SIZE == det1024::PUBLIC_KEY_SIZE);
+    assert!(PRIVATE_KEY_SIZE == det1024::PRIVATE_KEY_SIZE);
+    assert!(SIGNATURE_MAX_SIZE == det1024::SIGNATURE_MAX_SIZE);
+};
 
 /// Byte length of the mnemonic entropy a Falcon-1024 account is derived from
 /// (identical to an `algo25` seed, so the same 25 words back both).

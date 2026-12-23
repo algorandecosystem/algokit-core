@@ -44,7 +44,8 @@ impl TryFrom<PqSignature> for algokit_transact::PQSignature {
             salt: value.salt,
         };
         // Reject signatures that algod would never accept: unsupported scheme,
-        // empty public key, or a salt deriving an Ed25519-point address.
+        // missing or wrong-length public key, empty signature, or a salt
+        // deriving an Ed25519-point address.
         pq_signature
             .validate()
             .map_err(|errors| AlgoKitTransactError::DecodingError {
@@ -122,6 +123,36 @@ mod tests {
         assert!(
             err.to_string().contains("PQ signature validation failed")
                 && err.to_string().contains("Unsupported PQ scheme"),
+            "unexpected error: {err}"
+        );
+    }
+
+    #[test]
+    fn rejects_wrong_public_key_length() {
+        let pq = PqSignature {
+            public_key: vec![1u8; 1792],
+            ..valid_pq_signature()
+        };
+        let err = algokit_transact::PQSignature::try_from(pq)
+            .expect_err("a wrong-length Falcon-1024 public key must be rejected");
+        assert!(
+            err.to_string()
+                .contains("Falcon-1024 public key must be 1793 bytes"),
+            "unexpected error: {err}"
+        );
+    }
+
+    #[test]
+    fn rejects_empty_signature() {
+        let pq = PqSignature {
+            signature: vec![],
+            ..valid_pq_signature()
+        };
+        let err = algokit_transact::PQSignature::try_from(pq)
+            .expect_err("an empty PQ signature must be rejected");
+        assert!(
+            err.to_string()
+                .contains("PQ signature bytes cannot be empty"),
             "unexpected error: {err}"
         );
     }

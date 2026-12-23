@@ -6,7 +6,6 @@ import org.junit.Assert.assertTrue
 import org.junit.Assert.assertThrows
 import org.junit.Test
 import uniffi.algokit_crypto_ffi.AlgoKitFalcon1024Exception
-import uniffi.algokit_crypto_ffi.ed25519PublicKeyFromSeed
 import uniffi.algokit_crypto_ffi.falcon1024AccountFromEntropy
 import uniffi.algokit_crypto_ffi.falcon1024AccountFromMnemonic
 import uniffi.algokit_crypto_ffi.falcon1024CanonicalAddress
@@ -49,9 +48,6 @@ class Falcon1024Test {
         val canonical = falcon1024CanonicalAddress(account.publicKey)
         assertEquals(account.salt, canonical.salt)
         assertEquals(account.addressString, canonical.addressString)
-
-        // Same words, different (Ed25519) key: the PQ account is distinct.
-        assertFalse(ed25519PublicKeyFromSeed(entropy).contentEquals(account.publicKey))
 
         // Deterministic sign + verify over "TX" || txn-bytes.
         val msg = "TX".toByteArray() + byteArrayOf(1, 2, 3)

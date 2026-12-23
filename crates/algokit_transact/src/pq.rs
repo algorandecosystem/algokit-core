@@ -139,6 +139,18 @@ impl Validate for PQSignature {
 
         if self.public_key.is_empty() {
             errors.push("PQ signature public key cannot be empty".to_string());
+        } else if self.scheme == PQ_SCHEME_FALCON1024
+            && self.public_key.len() != falcon1024::PUBLIC_KEY_SIZE
+        {
+            errors.push(format!(
+                "Falcon-1024 public key must be {} bytes, found {}",
+                falcon1024::PUBLIC_KEY_SIZE,
+                self.public_key.len()
+            ));
+        }
+
+        if self.signature.is_empty() {
+            errors.push("PQ signature bytes cannot be empty".to_string());
         }
 
         if !falcon1024::is_pq_compliant(self.address().as_bytes()) {
@@ -359,6 +371,36 @@ mod tests {
         };
 
         assert!(pqsig.validate().is_err());
+    }
+
+    #[test]
+    fn rejects_a_public_key_of_the_wrong_length() {
+        let pqsig = PQSignature {
+            public_key: vec![1u8; falcon1024::PUBLIC_KEY_SIZE - 1],
+            ..payment_signature()
+        };
+
+        let errors = pqsig.validate().unwrap_err();
+        assert!(
+            errors
+                .iter()
+                .any(|e| e.contains("Falcon-1024 public key must be 1793 bytes")),
+            "unexpected errors: {errors:?}"
+        );
+    }
+
+    #[test]
+    fn rejects_an_empty_signature() {
+        let pqsig = PQSignature {
+            signature: vec![],
+            ..payment_signature()
+        };
+
+        let errors = pqsig.validate().unwrap_err();
+        assert!(
+            errors.iter().any(|e| e.contains("cannot be empty")),
+            "unexpected errors: {errors:?}"
+        );
     }
 
     #[test]

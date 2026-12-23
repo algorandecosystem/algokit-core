@@ -116,8 +116,9 @@ bip39 = { version = "2.2", default-features = false, features = ["alloc", "zeroi
 # Only used by the `xhd` module/feature. `alloc` is always enabled for
 # `String`-carrying error variants (e.g. `XhdError::InvalidMnemonic`);
 # `rust_1_81` lets the `Snafu` derive implement `core::error::Error` without
-# requiring the `std` feature. Pinned directly (see the `sha2` comment above
-# for why `workspace = true` can't be used here).
+# requiring the `std` feature. Pinned directly rather than inherited: an
+# inherited `workspace = true` dependency can't express `default-features =
+# false` / extra crate-specific features.
 snafu = { version = "0.8", default-features = false, features = ["alloc", "rust_1_81"], optional = true }
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
