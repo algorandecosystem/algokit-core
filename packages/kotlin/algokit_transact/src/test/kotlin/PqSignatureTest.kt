@@ -91,6 +91,10 @@ class PqSignatureTest {
         assertEquals(0.toUByte(), got.salt)
 
         val decoded = decodeSignedTransaction(encodeSignedTransaction(signed))
-        assertEquals(got, decoded.pqSignature)
+        val decodedPq = decoded.pqSignature!!
+        assertArrayEquals(got.publicKey, decodedPq.publicKey)
+        assertArrayEquals(got.scheme, decodedPq.scheme)
+        assertArrayEquals(got.signature, decodedPq.signature)
+        assertEquals(got.salt, decodedPq.salt)
     }
 }
