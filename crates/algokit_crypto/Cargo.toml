@@ -9,8 +9,8 @@ default = ["std", "xhd"]
 # Disable (`--no-default-features`) to build under `#![no_std]` + `alloc`,
 # e.g. for TEE/embedded targets like Trusty's `*-unknown-trusty` (which ships
 # a partial `std` -- no fs/net/thread-spawn -- but does provide `alloc` and a
-# secure RNG backend). `algo25` and `ed25519` are fully `no_std`-clean under
-# this flag.
+# secure RNG backend). `algo25`, `ed25519` and `falcon1024` (including its
+# `falcon`-gated parts) are fully `no_std`-clean under this flag.
 #
 # `xhd` is NOT affected by this flag either way: its upstream `ed25519-bip32`
 # dependency links `std` unconditionally (it doesn't declare `#![no_std]`
@@ -32,16 +32,35 @@ std = ["bip39?/std", "snafu?/std"]
 # build, despite `seed_vault` never calling into `xhd` at all.
 xhd = ["dep:bip39", "dep:snafu", "dep:ed25519-bip32"]
 
+# Gates the C-binding-backed parts of the `falcon1024` module: key generation,
+# signing and verification (`Falcon1024Account`, `account_from_entropy`,
+# `account_from_mnemonic`, ...). The pure PQ address/seed helpers
+# (`pq_address`, `derive_pq_key_seed`, `is_pq_compliant`,
+# `canonical_pq_address`, `nth_pq_address`) are always available regardless of
+# this feature.
+#
+# Off by default: the `algorand-falcon` dependency compiles C via `cc`, so
+# targets without a C toolchain (notably wasm32 builds of
+# `algokit_transact`/`algokit_composer`) must not pull it in. Consumers that
+# derive or sign with Falcon-1024 accounts -- `algokit_crypto_ffi` (and via it
+# the mobile/Python bindings) and the Trusty `seed_vault` TA -- enable it.
+#
+# Named `falcon` (not `falcon1024`) to match the Trusty tree's existing
+# `--cfg 'feature="falcon"'` convention. Run the Falcon unit/KAT tests with
+# `cargo test -p algokit_crypto --features falcon` (workspace-wide test runs
+# enable it via `algokit_crypto_ffi`/dev-dependencies).
+falcon = ["dep:algorand-falcon"]
+
 [dependencies]
 # Rust bindings to Algorand's deterministic Falcon-1024 C implementation (the
-# same C code go-algorand links via cgo), backing the always-available
-# `falcon1024` module (native PQ accounts from the same 25-word mnemonic as
-# an `algo25` account). Compiles portable C via `cc`, so every target needs a
-# C toolchain -- `cc` picks it up automatically for host, cargo-ndk
-# (Android), and Xcode (iOS/macOS) builds. It is `#![no_std]` + `alloc` and
-# its C build disables every OS entropy source, so it is also TEE/Trusty-
-# friendly (Trusty uses the hand-vendored `trusty/vendor/algorand_falcon`).
-algorand-falcon = "0.1.0"
+# same C code go-algorand links via cgo), backing the `falcon` feature's
+# native PQ account derivation and signing. Compiles portable C via `cc`, so
+# every target that enables `falcon` needs a C toolchain -- `cc` picks it up
+# automatically for host, cargo-ndk (Android), and Xcode (iOS/macOS) builds.
+# It is `#![no_std]` + `alloc` and its C build disables every OS entropy
+# source, so it is also TEE/Trusty-friendly (Trusty uses the hand-vendored
+# `trusty/vendor/algorand_falcon`).
+algorand-falcon = { version = "0.1.0", optional = true }
 
 # Provides ed25519 implementation
 cryptoxide = { workspace = true }

@@ -4,13 +4,16 @@
 //!
 //! The per-module unit tests cover each primitive in isolation; these prove
 //! they compose. Everything here is free of fs/net/thread usage and runs
-//! against the `no_std` + `alloc` build Trusty uses:
+//! against the `no_std` + `alloc` build Trusty uses (with `falcon` enabled,
+//! as the Trusty build does):
 //!
-//!   cargo test -p algokit_crypto --no-default-features --test account_roundtrip
+//!   cargo test -p algokit_crypto --no-default-features --features falcon \
+//!     --test account_roundtrip
 
 use algokit_crypto::address::address_from_public_key;
 use algokit_crypto::algo25::{mnemonic_from_seed, seed_from_mnemonic};
 use algokit_crypto::ed25519::CryptoxideEd25519Keypair;
+#[cfg(feature = "falcon")]
 use algokit_crypto::falcon1024;
 use algokit_crypto::{Keypair, Signer};
 
@@ -54,6 +57,7 @@ fn algo25_ed25519_create_recover_sign() {
     ));
 }
 
+#[cfg(feature = "falcon")]
 #[test]
 fn falcon1024_create_recover_sign() {
     // Create.

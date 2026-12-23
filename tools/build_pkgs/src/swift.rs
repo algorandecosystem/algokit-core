@@ -1,3 +1,5 @@
+use std::collections::HashMap;
+
 use color_eyre::eyre::{Context, Result};
 
 use crate::{Package, run};
@@ -34,7 +36,23 @@ pub fn build(package: &Package) -> Result<()> {
         cargo_build_cmd.push_str(&format!(" --target {}", target));
     }
 
-    run(&cargo_build_cmd, None, None).context("Failed to build the package")?;
+    // Apple minimum OS versions, matching `platforms:` in
+    // `packages/swift/AlgoKitUtils/Package.swift` (iOS 15 / macOS 12 / Catalyst
+    // 15). Without these, rustc 1.85 links for its ancient defaults (iOS 10.0,
+    // macOS 10.12) while `cc` compiles C deps (e.g. `algorand-falcon`) for the
+    // installed SDK version -- a mismatch that fails to link on newer Xcode
+    // (`Undefined symbols: ___chkstk_darwin`). Both rustc and `cc` read these
+    // (`IPHONEOS_DEPLOYMENT_TARGET` also covers the `*-ios-macabi` Catalyst
+    // targets). Passed only to this build: setting them in `.cargo/config.toml`
+    // would raise the minimum macOS version of every other host build
+    // (Python, Kotlin, tests).
+    let apple_deployment_target_env = HashMap::from([
+        ("IPHONEOS_DEPLOYMENT_TARGET".to_string(), "15.0".to_string()),
+        ("MACOSX_DEPLOYMENT_TARGET".to_string(), "12.0".to_string()),
+    ]);
+
+    run(&cargo_build_cmd, None, Some(apple_deployment_target_env))
+        .context("Failed to build the package")?;
 
     run(
         &format!(

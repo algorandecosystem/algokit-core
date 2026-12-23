@@ -1,14 +1,12 @@
-use algokit_crypto::ed25519::is_edwards25519_point;
+use algokit_crypto::falcon1024;
 use serde::{Deserialize, Serialize};
 use serde_with::{Bytes, serde_as};
 
 use crate::Address;
-use crate::constants::{
-    PQ_ADDRESS_DOMAIN_SEPARATOR, PQ_KEY_DOMAIN_SEPARATOR, PQ_SCHEME_FALCON1024,
-};
+use crate::constants::PQ_SCHEME_FALCON1024;
 use crate::error::AlgoKitTransactError;
 use crate::traits::{MsgPackEmpty, Validate};
-use crate::utils::{hash, is_zero};
+use crate::utils::is_zero;
 
 /// A post-quantum signature authorizing a transaction.
 ///
@@ -103,13 +101,7 @@ impl PQSignature {
 
 /// Derives a post-quantum address from a scheme, salt and public key.
 pub fn pq_address(scheme: &[u8; 2], salt: u8, public_key: &[u8]) -> Address {
-    let mut buffer =
-        Vec::with_capacity(PQ_ADDRESS_DOMAIN_SEPARATOR.len() + scheme.len() + 1 + public_key.len());
-    buffer.extend_from_slice(PQ_ADDRESS_DOMAIN_SEPARATOR.as_bytes());
-    buffer.extend_from_slice(scheme);
-    buffer.push(salt);
-    buffer.extend_from_slice(public_key);
-    Address(hash(&buffer))
+    Address(falcon1024::pq_address(*scheme, salt, public_key))
 }
 
 /// Finds the lowest salt whose address is not also an Edwards25519 point, so a
@@ -118,22 +110,16 @@ pub fn canonical_pq_address(
     scheme: &[u8; 2],
     public_key: &[u8],
 ) -> Result<(u8, Address), AlgoKitTransactError> {
-    (0..=u8::MAX)
-        .map(|salt| (salt, pq_address(scheme, salt, public_key)))
-        .find(|(_, address)| !is_edwards25519_point(address.as_bytes()))
-        .ok_or_else(|| AlgoKitTransactError::InputError {
+    falcon1024::canonical_pq_address_for_scheme(*scheme, public_key)
+        .map(|(salt, address)| (salt, Address(address)))
+        .map_err(|_| AlgoKitTransactError::InputError {
             err_msg: "No salt derives a post-quantum address for this public key".to_string(),
         })
 }
 
 /// Derives a scheme's key generation seed from 32 bytes of mnemonic entropy.
 pub fn derive_pq_key_seed(scheme: &[u8; 2], entropy: &[u8; 32]) -> [u8; 32] {
-    let mut buffer =
-        Vec::with_capacity(PQ_KEY_DOMAIN_SEPARATOR.len() + scheme.len() + entropy.len());
-    buffer.extend_from_slice(PQ_KEY_DOMAIN_SEPARATOR.as_bytes());
-    buffer.extend_from_slice(scheme);
-    buffer.extend_from_slice(entropy);
-    hash(&buffer)
+    falcon1024::derive_pq_key_seed(scheme, entropy)
 }
 
 impl Validate for PQSignature {
@@ -155,7 +141,7 @@ impl Validate for PQSignature {
             errors.push("PQ signature public key cannot be empty".to_string());
         }
 
-        if is_edwards25519_point(self.address().as_bytes()) {
+        if !falcon1024::is_pq_compliant(self.address().as_bytes()) {
             errors
                 .push("PQ signature derives an address that is also an Ed25519 point".to_string());
         }
@@ -170,6 +156,8 @@ impl Validate for PQSignature {
 
 #[cfg(test)]
 mod tests {
+    use algokit_crypto::ed25519::is_edwards25519_point;
+
     use super::*;
     use crate::test_utils::TransactionMother;
     use crate::traits::{AlgorandMsgpack, TransactionId};

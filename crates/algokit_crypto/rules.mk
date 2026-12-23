@@ -20,10 +20,12 @@
 # `xhd`, so this matches its actual real-world usage exactly, not just a
 # convenient subset.
 #
-# The `falcon1024` module (native post-quantum accounts, used by
-# `seed_vault`'s `KeyAlgorithm::Falcon1024`) is not feature-gated, so it is
-# always built; it pulls in the hand-vendored `trusty/vendor/algorand_falcon`
-# (Rust bindings + Falcon C sources).
+# The `falcon1024` module's account derivation/signing (used by `seed_vault`'s
+# `KeyAlgorithm::Falcon1024`) is gated behind Cargo feature `falcon`. Trusty
+# builds with plain rustc (no Cargo, so no feature resolution), so the feature
+# is enabled explicitly via `MODULE_RUSTFLAGS` below; that also pulls in the
+# hand-vendored `trusty/vendor/algorand_falcon` (Rust bindings + Falcon C
+# sources).
 
 LOCAL_DIR := $(GET_LOCAL_DIR)
 MODULE := $(LOCAL_DIR)
@@ -31,6 +33,10 @@ MODULE_CRATE_NAME := algokit_crypto
 MODULE_RUST_CRATE_TYPES := rlib
 MODULE_SRCS := $(LOCAL_DIR)/src/lib.rs
 MODULE_ADD_IMPLICIT_DEPS := false
+
+# Enables the `falcon1024` module's Falcon-1024 keygen/sign/verify parts (see
+# the `falcon` feature doc-comment in `Cargo.toml`).
+MODULE_RUSTFLAGS += --cfg 'feature="falcon"'
 
 # NOT 2024, despite this crate's real `Cargo.toml` declaring
 # `edition = "2024"`: Trusty's own bundled rustc (baked into the synced AOSP
@@ -50,7 +56,6 @@ MODULE_LIBRARY_DEPS := \
 	trusty/user/base/lib/signature \
 	trusty/user/base/lib/getrandom \
 	external/rust/android-crates-io/crates/zeroize \
-	external/rust/android-crates-io/crates/async-trait \
 	trusty/user/base/lib/liballoc-rust \
 	trusty/user/base/lib/libcompiler_builtins-rust \
 	trusty/user/base/lib/libcore-rust

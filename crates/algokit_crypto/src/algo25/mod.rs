@@ -194,6 +194,8 @@ pub fn master_derivation_key_to_mnemonic(mdk: &[u8]) -> Result<String, MnemonicE
 #[cfg(test)]
 mod tests {
     use super::*;
+    // Not in the `no_std` prelude, but the assertions below call `to_string`.
+    use alloc::string::ToString;
 
     #[test]
     fn seed_round_trip() {

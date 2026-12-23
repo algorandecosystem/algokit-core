@@ -1,4 +1,5 @@
 pub mod algo25;
+#[cfg(feature = "falcon")]
 pub mod falcon1024;
 pub mod xhd;
 

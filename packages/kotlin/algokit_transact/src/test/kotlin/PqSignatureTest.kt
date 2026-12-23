@@ -32,9 +32,11 @@ class PqSignatureTest {
             payment = PaymentTransactionFields(receiver = address, amount = 1uL),
         )
 
+    // Synthetic key chosen so salts 0, 1 and 3 all derive PQ-compliant (non-Ed25519)
+    // addresses: the FFI boundary rejects a salt whose address is also a curve point.
     private fun pqSig(salt: UByte) =
         PqSignature(
-            publicKey = ByteArray(1793) { 1 },
+            publicKey = ByteArray(1793) { 108 },
             scheme = pqSchemeFalcon1024(),
             signature = ByteArray(1230) { 2 },
             salt = salt,

@@ -13,12 +13,16 @@
 //!
 //! Note: unlike the core [`algokit_crypto::falcon1024::PrivateKey`], private
 //! key bytes handed across the FFI boundary are plain `Vec<u8>`s and are not
-//! zeroized on drop -- callers own their lifetime on the host side.
+//! zeroized on drop -- callers own their lifetime on the host side. Seed and
+//! private-key inputs are copied into `Zeroizing` buffers internally, so the
+//! internal copies are zeroized when the call returns; the private-key bytes
+//! returned to the caller remain caller-owned.
 
 use algokit_crypto::falcon1024::{
     self as rust_falcon, Falcon1024Account as RustFalcon1024Account, PRIVATE_KEY_SIZE,
     PUBLIC_KEY_SIZE, PrivateKey, PublicKey,
 };
+use zeroize::Zeroizing;
 
 /// Byte length of a Falcon-1024 public key.
 #[cfg_attr(feature = "ffi_uniffi", uniffi::export)]
@@ -163,7 +167,8 @@ pub fn falcon1024_account_from_mnemonic(
 pub fn falcon1024_account_from_entropy(
     entropy: Vec<u8>,
 ) -> Result<Falcon1024Account, AlgoKitFalcon1024Error> {
-    let entropy = fixed::<{ rust_falcon::ENTROPY_LEN }>(&entropy, "entropy")?;
+    let entropy = Zeroizing::new(entropy);
+    let entropy = Zeroizing::new(fixed::<{ rust_falcon::ENTROPY_LEN }>(&entropy, "entropy")?);
     rust_falcon::account_from_entropy(&entropy)
         .map(Into::into)
         .map_err(Into::into)
@@ -175,7 +180,8 @@ pub fn falcon1024_account_from_entropy(
 pub fn falcon1024_account_from_pq_seed(
     pq_seed: Vec<u8>,
 ) -> Result<Falcon1024Account, AlgoKitFalcon1024Error> {
-    let pq_seed = fixed::<32>(&pq_seed, "PQ seed")?;
+    let pq_seed = Zeroizing::new(pq_seed);
+    let pq_seed = Zeroizing::new(fixed::<32>(&pq_seed, "PQ seed")?);
     rust_falcon::account_from_pq_seed(&pq_seed)
         .map(Into::into)
         .map_err(Into::into)
@@ -212,7 +218,10 @@ pub fn falcon1024_raw_sign(
     private_key: Vec<u8>,
     msg: Vec<u8>,
 ) -> Result<Vec<u8>, AlgoKitFalcon1024Error> {
-    let private_key = PrivateKey(fixed::<PRIVATE_KEY_SIZE>(&private_key, "private key")?);
+    let private_key = Zeroizing::new(private_key);
+    let private_key_bytes = Zeroizing::new(fixed::<PRIVATE_KEY_SIZE>(&private_key, "private key")?);
+    // `algokit_crypto::falcon1024::PrivateKey` zeroizes itself on drop.
+    let private_key = PrivateKey(*private_key_bytes);
     let signature = private_key.sign_compressed(&msg)?;
     Ok(signature.0)
 }

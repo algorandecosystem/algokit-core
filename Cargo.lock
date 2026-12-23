@@ -122,6 +122,7 @@ dependencies = [
  "getrandom 0.4.1",
  "signature",
  "uniffi",
+ "zeroize",
 ]
 
 [[package]]

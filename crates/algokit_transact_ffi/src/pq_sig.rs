@@ -1,3 +1,4 @@
+use algokit_transact::Validate;
 use ffi_macros::{ffi_func, ffi_record};
 use serde::{Deserialize, Serialize};
 
@@ -36,12 +37,20 @@ impl TryFrom<PqSignature> for algokit_transact::PQSignature {
     type Error = AlgoKitTransactError;
 
     fn try_from(value: PqSignature) -> Result<Self, Self::Error> {
-        Ok(Self {
+        let pq_signature = Self {
             public_key: value.public_key,
             scheme: vec_to_array(&value.scheme, "PQ scheme")?,
             signature: value.signature,
             salt: value.salt,
-        })
+        };
+        // Reject signatures that algod would never accept: unsupported scheme,
+        // empty public key, or a salt deriving an Ed25519-point address.
+        pq_signature
+            .validate()
+            .map_err(|errors| AlgoKitTransactError::DecodingError {
+                error_msg: format!("PQ signature validation failed: {}", errors.join("; ")),
+            })?;
+        Ok(pq_signature)
     }
 }
 
@@ -57,14 +66,26 @@ mod tests {
     use crate::{SignedTransaction, decode_signed_transaction, encode_signed_transaction};
     use algokit_transact::test_utils::TransactionMother;
 
-    #[test]
-    fn signed_transaction_with_pq_signature_round_trips_through_ffi() {
-        let pq = PqSignature {
-            public_key: vec![1u8; 1793],
+    /// A `PqSignature` whose salt is PQ-compliant for its (synthetic) public key,
+    /// so it passes `TryFrom<PqSignature>` validation.
+    fn valid_pq_signature() -> PqSignature {
+        let public_key = vec![1u8; 1793];
+        let (salt, _) = algokit_transact::canonical_pq_address(
+            &algokit_transact::PQ_SCHEME_FALCON1024,
+            &public_key,
+        )
+        .unwrap();
+        PqSignature {
+            public_key,
             scheme: pq_scheme_falcon1024(),
             signature: vec![2u8; 1200],
-            salt: 3,
-        };
+            salt,
+        }
+    }
+
+    #[test]
+    fn signed_transaction_with_pq_signature_round_trips_through_ffi() {
+        let pq = valid_pq_signature();
         let stxn = SignedTransaction {
             transaction: TransactionMother::simple_payment().build().unwrap().into(),
             signature: None,
@@ -88,5 +109,20 @@ mod tests {
             salt: 0,
         };
         assert!(algokit_transact::PQSignature::try_from(pq).is_err());
+    }
+
+    #[test]
+    fn rejects_unsupported_scheme() {
+        let pq = PqSignature {
+            scheme: b"f2".to_vec(),
+            ..valid_pq_signature()
+        };
+        let err = algokit_transact::PQSignature::try_from(pq)
+            .expect_err("an unsupported 2-byte scheme must be rejected");
+        assert!(
+            err.to_string().contains("PQ signature validation failed")
+                && err.to_string().contains("Unsupported PQ scheme"),
+            "unexpected error: {err}"
+        );
     }
 }
