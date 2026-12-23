@@ -5847,6 +5847,24 @@ public func pqSchemeFalcon1024() -> Data  {
     )
 })
 }
+/**
+ * Returns a signed transaction carrying a native post-quantum signature
+ * (`pqsig`) for the given scheme and public key.
+ *
+ * `signature` must already cover `"TX" || encoded transaction` (for example
+ * from `algokit_crypto_ffi::falcon1024_raw_sign`). The canonical PQ-compliant
+ * salt for `scheme` and `public_key` is used.
+ */
+public func pqSignTransaction(publicKey: Data, signature: Data, scheme: Data, txn: Transaction)throws  -> SignedTransaction  {
+    return try  FfiConverterTypeSignedTransaction_lift(try rustCallWithError(FfiConverterTypeAlgoKitTransactError_lift) {
+    uniffi_algokit_transact_ffi_fn_func_pq_sign_transaction(
+        FfiConverterData.lower(publicKey),
+        FfiConverterData.lower(signature),
+        FfiConverterData.lower(scheme),
+        FfiConverterTypeTransaction_lower(txn),$0
+    )
+})
+}
 public func publicKeyFromAddress(address: String)throws  -> Data  {
     return try  FfiConverterData.lift(try rustCallWithError(FfiConverterTypeAlgoKitTransactError_lift) {
     uniffi_algokit_transact_ffi_fn_func_public_key_from_address(
@@ -5961,6 +5979,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_algokit_transact_ffi_checksum_func_pq_scheme_falcon1024() != 49248) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_algokit_transact_ffi_checksum_func_pq_sign_transaction() != 56856) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_algokit_transact_ffi_checksum_func_public_key_from_address() != 58152) {

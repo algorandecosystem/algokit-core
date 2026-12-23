@@ -821,6 +821,8 @@ internal interface IntegrityCheckingUniffiLib : Library {
 
   fun uniffi_algokit_transact_ffi_checksum_func_pq_scheme_falcon1024(): Short
 
+  fun uniffi_algokit_transact_ffi_checksum_func_pq_sign_transaction(): Short
+
   fun uniffi_algokit_transact_ffi_checksum_func_public_key_from_address(): Short
 
   fun uniffi_algokit_transact_ffi_checksum_func_validate_logic_signature(): Short
@@ -1012,6 +1014,14 @@ internal interface UniffiLib : Library {
   ): RustBuffer.ByValue
 
   fun uniffi_algokit_transact_ffi_fn_func_pq_scheme_falcon1024(uniffi_out_err: UniffiRustCallStatus): RustBuffer.ByValue
+
+  fun uniffi_algokit_transact_ffi_fn_func_pq_sign_transaction(
+    `publicKey`: RustBuffer.ByValue,
+    `signature`: RustBuffer.ByValue,
+    `scheme`: RustBuffer.ByValue,
+    `txn`: RustBuffer.ByValue,
+    uniffi_out_err: UniffiRustCallStatus,
+  ): RustBuffer.ByValue
 
   fun uniffi_algokit_transact_ffi_fn_func_public_key_from_address(
     `address`: RustBuffer.ByValue,
@@ -1334,6 +1344,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
   }
   if (lib.uniffi_algokit_transact_ffi_checksum_func_pq_scheme_falcon1024() != 49248.toShort()) {
+    throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+  }
+  if (lib.uniffi_algokit_transact_ffi_checksum_func_pq_sign_transaction() != 56856.toShort()) {
     throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
   }
   if (lib.uniffi_algokit_transact_ffi_checksum_func_public_key_from_address() != 58152.toShort()) {
@@ -5245,6 +5258,33 @@ fun `pqSchemeFalcon1024`(): kotlin.ByteArray =
   FfiConverterByteArray.lift(
     uniffiRustCall { _status ->
       UniffiLib.INSTANCE.uniffi_algokit_transact_ffi_fn_func_pq_scheme_falcon1024(_status)
+    },
+  )
+
+/**
+ * Returns a signed transaction carrying a native post-quantum signature
+ * (`pqsig`) for the given scheme and public key.
+ *
+ * `signature` must already cover `"TX" || encoded transaction` (for example
+ * from `algokit_crypto_ffi::falcon1024_raw_sign`). The canonical PQ-compliant
+ * salt for `scheme` and `public_key` is used.
+ */
+@Throws(AlgoKitTransactException::class)
+fun `pqSignTransaction`(
+  `publicKey`: kotlin.ByteArray,
+  `signature`: kotlin.ByteArray,
+  `scheme`: kotlin.ByteArray,
+  `txn`: Transaction,
+): SignedTransaction =
+  FfiConverterTypeSignedTransaction.lift(
+    uniffiRustCallWithError(AlgoKitTransactException) { _status ->
+      UniffiLib.INSTANCE.uniffi_algokit_transact_ffi_fn_func_pq_sign_transaction(
+        FfiConverterByteArray.lower(`publicKey`),
+        FfiConverterByteArray.lower(`signature`),
+        FfiConverterByteArray.lower(`scheme`),
+        FfiConverterTypeTransaction.lower(`txn`),
+        _status,
+      )
     },
   )
 

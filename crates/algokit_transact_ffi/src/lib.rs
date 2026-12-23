@@ -13,7 +13,7 @@ use serde::{Deserialize, Serialize};
 
 pub use logic_sig::*;
 pub use multisig::{MultisigSignature, MultisigSubsignature};
-pub use pq_sig::PqSignature;
+pub use pq_sig::{PqSignature, pq_sign_transaction};
 pub use signer::ed25519_sign_transaction;
 pub use transactions::AppCallTransactionFields;
 pub use transactions::AssetConfigTransactionFields;

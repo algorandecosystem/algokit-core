@@ -2,7 +2,7 @@ use algokit_transact::Validate;
 use ffi_macros::{ffi_func, ffi_record};
 use serde::{Deserialize, Serialize};
 
-use crate::{AlgoKitTransactError, vec_to_array};
+use crate::{AlgoKitTransactError, SignedTransaction, Transaction, vec_to_array};
 
 /// A native post-quantum signature authorizing a transaction (`pqsig`).
 ///
@@ -59,6 +59,36 @@ impl TryFrom<PqSignature> for algokit_transact::PQSignature {
 #[ffi_func]
 pub fn pq_scheme_falcon1024() -> Vec<u8> {
     algokit_transact::PQ_SCHEME_FALCON1024.to_vec()
+}
+
+/// Returns a signed transaction carrying a native post-quantum signature
+/// (`pqsig`) for the given scheme and public key.
+///
+/// `signature` must already cover `"TX" || encoded transaction` (for example
+/// from `algokit_crypto_ffi::falcon1024_raw_sign`). The canonical PQ-compliant
+/// salt for `scheme` and `public_key` is used.
+#[ffi_func]
+pub fn pq_sign_transaction(
+    public_key: Vec<u8>,
+    signature: Vec<u8>,
+    scheme: Vec<u8>,
+    txn: Transaction,
+) -> Result<SignedTransaction, AlgoKitTransactError> {
+    let scheme = vec_to_array(&scheme, "PQ scheme")?;
+    let pq = algokit_transact::PQSignature::canonical(scheme, public_key, signature)?;
+    pq.validate()
+        .map_err(|errors| AlgoKitTransactError::DecodingError {
+            error_msg: format!("PQ signature validation failed: {}", errors.join("; ")),
+        })?;
+
+    Ok(SignedTransaction {
+        transaction: txn,
+        signature: None,
+        auth_address: None,
+        multisignature: None,
+        logic_signature: None,
+        pq_signature: Some(pq.into()),
+    })
 }
 
 #[cfg(test)]
@@ -149,6 +179,43 @@ mod tests {
             ..valid_pq_signature()
         };
         let err = algokit_transact::PQSignature::try_from(pq)
+            .expect_err("an empty PQ signature must be rejected");
+        assert!(
+            err.to_string()
+                .contains("PQ signature bytes cannot be empty"),
+            "unexpected error: {err}"
+        );
+    }
+
+    #[test]
+    fn pq_sign_transaction_attaches_canonical_pq_signature() {
+        let expected = valid_pq_signature();
+        let txn: Transaction = TransactionMother::simple_payment().build().unwrap().into();
+        let signed = pq_sign_transaction(
+            expected.public_key.clone(),
+            expected.signature.clone(),
+            expected.scheme.clone(),
+            txn.clone(),
+        )
+        .unwrap();
+
+        assert_eq!(signed.transaction, txn);
+        assert!(signed.signature.is_none());
+        assert_eq!(signed.pq_signature, Some(expected));
+
+        let decoded =
+            decode_signed_transaction(&encode_signed_transaction(signed).unwrap()).unwrap();
+        assert_eq!(decoded.pq_signature, Some(valid_pq_signature()));
+    }
+
+    #[test]
+    fn pq_sign_transaction_rejects_invalid_pq_signatures() {
+        let pq = PqSignature {
+            signature: vec![],
+            ..valid_pq_signature()
+        };
+        let txn: Transaction = TransactionMother::simple_payment().build().unwrap().into();
+        let err = pq_sign_transaction(pq.public_key, pq.signature, pq.scheme, txn)
             .expect_err("an empty PQ signature must be rejected");
         assert!(
             err.to_string()

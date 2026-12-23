@@ -11,6 +11,7 @@ import uniffi.algokit_transact_ffi.TransactionType
 import uniffi.algokit_transact_ffi.decodeSignedTransaction
 import uniffi.algokit_transact_ffi.encodeSignedTransaction
 import uniffi.algokit_transact_ffi.pqSchemeFalcon1024
+import uniffi.algokit_transact_ffi.pqSignTransaction
 
 /**
  * Native post-quantum (`pqsig`) signed transactions through the generated
@@ -74,5 +75,22 @@ class PqSignatureTest {
         assertEquals(0x83.toByte(), encoded[7])
         assertTrue(!String(encoded, Charsets.ISO_8859_1).contains("slt"))
         assertEquals(0.toUByte(), decodeSignedTransaction(encoded).pqSignature!!.salt)
+    }
+
+    @Test
+    fun pqSignTransactionAttachesCanonicalPqsig() {
+        val pq = pqSig(salt = 3u)
+        val signed = pqSignTransaction(pq.publicKey, pq.signature, pq.scheme, payment())
+
+        assertNull(signed.signature)
+        val got = signed.pqSignature!!
+        assertArrayEquals(pq.publicKey, got.publicKey)
+        assertArrayEquals(pq.scheme, got.scheme)
+        assertArrayEquals(pq.signature, got.signature)
+        // The synthetic key already derives a PQ-compliant address at salt 0.
+        assertEquals(0.toUByte(), got.salt)
+
+        val decoded = decodeSignedTransaction(encodeSignedTransaction(signed))
+        assertEquals(got, decoded.pqSignature)
     }
 }
