@@ -1,4 +1,6 @@
 pub mod algo25;
+#[cfg(feature = "falcon")]
+pub mod falcon1024;
 pub mod xhd;
 
 use algokit_crypto::ed25519::CryptoxideEd25519Keypair as RustCryptoxideEd25519Keypair;

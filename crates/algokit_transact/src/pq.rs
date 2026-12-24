@@ -1,14 +1,12 @@
-use algokit_crypto::ed25519::is_edwards25519_point;
+use algokit_crypto::falcon1024;
 use serde::{Deserialize, Serialize};
 use serde_with::{Bytes, serde_as};
 
 use crate::Address;
-use crate::constants::{
-    PQ_ADDRESS_DOMAIN_SEPARATOR, PQ_KEY_DOMAIN_SEPARATOR, PQ_SCHEME_FALCON1024,
-};
+use crate::constants::PQ_SCHEME_FALCON1024;
 use crate::error::AlgoKitTransactError;
 use crate::traits::{MsgPackEmpty, Validate};
-use crate::utils::{hash, is_zero};
+use crate::utils::is_zero;
 
 /// A post-quantum signature authorizing a transaction.
 ///
@@ -103,13 +101,7 @@ impl PQSignature {
 
 /// Derives a post-quantum address from a scheme, salt and public key.
 pub fn pq_address(scheme: &[u8; 2], salt: u8, public_key: &[u8]) -> Address {
-    let mut buffer =
-        Vec::with_capacity(PQ_ADDRESS_DOMAIN_SEPARATOR.len() + scheme.len() + 1 + public_key.len());
-    buffer.extend_from_slice(PQ_ADDRESS_DOMAIN_SEPARATOR.as_bytes());
-    buffer.extend_from_slice(scheme);
-    buffer.push(salt);
-    buffer.extend_from_slice(public_key);
-    Address(hash(&buffer))
+    Address(falcon1024::pq_address(*scheme, salt, public_key))
 }
 
 /// Finds the lowest salt whose address is not also an Edwards25519 point, so a
@@ -118,22 +110,16 @@ pub fn canonical_pq_address(
     scheme: &[u8; 2],
     public_key: &[u8],
 ) -> Result<(u8, Address), AlgoKitTransactError> {
-    (0..=u8::MAX)
-        .map(|salt| (salt, pq_address(scheme, salt, public_key)))
-        .find(|(_, address)| !is_edwards25519_point(address.as_bytes()))
-        .ok_or_else(|| AlgoKitTransactError::InputError {
+    falcon1024::canonical_pq_address_for_scheme(*scheme, public_key)
+        .map(|(salt, address)| (salt, Address(address)))
+        .map_err(|_| AlgoKitTransactError::InputError {
             err_msg: "No salt derives a post-quantum address for this public key".to_string(),
         })
 }
 
 /// Derives a scheme's key generation seed from 32 bytes of mnemonic entropy.
 pub fn derive_pq_key_seed(scheme: &[u8; 2], entropy: &[u8; 32]) -> [u8; 32] {
-    let mut buffer =
-        Vec::with_capacity(PQ_KEY_DOMAIN_SEPARATOR.len() + scheme.len() + entropy.len());
-    buffer.extend_from_slice(PQ_KEY_DOMAIN_SEPARATOR.as_bytes());
-    buffer.extend_from_slice(scheme);
-    buffer.extend_from_slice(entropy);
-    hash(&buffer)
+    falcon1024::derive_pq_key_seed(scheme, entropy)
 }
 
 impl Validate for PQSignature {
@@ -144,18 +130,23 @@ impl Validate for PQSignature {
 
         let mut errors = Vec::new();
 
-        if self.scheme != PQ_SCHEME_FALCON1024 {
+        if self.public_key.is_empty() {
+            errors.push("PQ signature public key cannot be empty".to_string());
+        } else if self.scheme == PQ_SCHEME_FALCON1024
+            && self.public_key.len() != falcon1024::PUBLIC_KEY_SIZE
+        {
             errors.push(format!(
-                "Unsupported PQ scheme {:?}",
-                String::from_utf8_lossy(&self.scheme)
+                "Falcon-1024 public key must be {} bytes, found {}",
+                falcon1024::PUBLIC_KEY_SIZE,
+                self.public_key.len()
             ));
         }
 
-        if self.public_key.is_empty() {
-            errors.push("PQ signature public key cannot be empty".to_string());
+        if self.signature.is_empty() {
+            errors.push("PQ signature bytes cannot be empty".to_string());
         }
 
-        if is_edwards25519_point(self.address().as_bytes()) {
+        if !falcon1024::is_pq_compliant(self.address().as_bytes()) {
             errors
                 .push("PQ signature derives an address that is also an Ed25519 point".to_string());
         }
@@ -170,6 +161,8 @@ impl Validate for PQSignature {
 
 #[cfg(test)]
 mod tests {
+    use algokit_crypto::ed25519::is_edwards25519_point;
+
     use super::*;
     use crate::test_utils::TransactionMother;
     use crate::traits::{AlgorandMsgpack, TransactionId};
@@ -354,13 +347,16 @@ mod tests {
     }
 
     #[test]
-    fn rejects_an_unsupported_scheme() {
-        let pqsig = PQSignature {
+    fn accepts_any_two_byte_scheme() {
+        let mut pqsig = PQSignature {
             scheme: *b"f2",
             ..payment_signature()
         };
+        pqsig.salt = canonical_pq_address(&pqsig.scheme, &pqsig.public_key)
+            .unwrap()
+            .0;
 
-        assert!(pqsig.validate().is_err());
+        assert!(pqsig.validate().is_ok());
     }
 
     #[test]
@@ -371,5 +367,83 @@ mod tests {
         };
 
         assert!(pqsig.validate().is_err());
+    }
+
+    #[test]
+    fn rejects_a_public_key_of_the_wrong_length() {
+        let pqsig = PQSignature {
+            public_key: vec![1u8; falcon1024::PUBLIC_KEY_SIZE - 1],
+            ..payment_signature()
+        };
+
+        let errors = pqsig.validate().unwrap_err();
+        assert!(
+            errors
+                .iter()
+                .any(|e| e.contains("Falcon-1024 public key must be 1793 bytes")),
+            "unexpected errors: {errors:?}"
+        );
+    }
+
+    #[test]
+    fn rejects_an_empty_signature() {
+        let pqsig = PQSignature {
+            signature: vec![],
+            ..payment_signature()
+        };
+
+        let errors = pqsig.validate().unwrap_err();
+        assert!(
+            errors.iter().any(|e| e.contains("cannot be empty")),
+            "unexpected errors: {errors:?}"
+        );
+    }
+
+    #[test]
+    fn algokit_crypto_falcon1024_account_signs_a_valid_pqsig() {
+        use crate::test_utils::{TransactionHeaderMother, TransactionMother};
+        use algokit_crypto::falcon1024;
+
+        // go-algorand known-answer entropy; its canonical salt is non-zero.
+        let entropy: [u8; 32] = core::array::from_fn(|i| (i + 1) as u8);
+        let account = falcon1024::account_from_entropy(&entropy).unwrap();
+        assert_ne!(account.salt, 0);
+
+        let header = TransactionHeaderMother::simple_testnet()
+            .sender(Address(account.address))
+            .build()
+            .unwrap();
+        let txn = TransactionMother::simple_payment()
+            .header(header)
+            .build()
+            .unwrap();
+        let signature = account
+            .private_key
+            .sign_compressed(&txn.encode().unwrap())
+            .unwrap();
+        let signed = SignedTransaction {
+            transaction: txn,
+            signature: None,
+            auth_address: None,
+            multisignature: None,
+            logic_signature: None,
+            pq_signature: Some(PQSignature {
+                scheme: PQ_SCHEME_FALCON1024,
+                salt: account.salt,
+                public_key: account.public_key.0.to_vec(),
+                signature: signature.0,
+            }),
+        };
+
+        let pqsig = signed.pq_signature.as_ref().unwrap();
+        assert_eq!(pqsig.address(), signed.transaction.header().sender);
+        account
+            .public_key
+            .verify(&pqsig.signature, &signed.transaction.encode().unwrap())
+            .unwrap();
+        assert_eq!(
+            SignedTransaction::decode(&signed.encode().unwrap()).unwrap(),
+            signed
+        );
     }
 }

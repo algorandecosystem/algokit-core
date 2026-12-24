@@ -7,11 +7,18 @@ edition = "2024"
 crate-type = ["lib", "cdylib", "staticlib"]
 
 [features]
-default = ["ffi_uniffi"]
+default = ["ffi_uniffi", "falcon"]
 ffi_uniffi = ["dep:uniffi"]
+# The Falcon-1024 account bindings (`src/falcon1024.rs`) need `algokit_crypto/falcon`
+# (the `algorand-falcon` C bindings). On by default so the exported FFI surface is
+# unchanged. Disabling it (`--no-default-features --features ffi_uniffi`) builds
+# without a C toolchain but omits the `falcon1024_*` exports, so language bindings
+# generated from the default surface must be regenerated/dropped for such a build.
+falcon = ["algokit_crypto/falcon"]
 
 [dependencies]
 algokit_crypto = { path = "../algokit_crypto" }
+zeroize = { workspace = true }
 uniffi = { workspace = true, features = [
   "scaffolding-ffi-buffer-fns",
 ], optional = true }

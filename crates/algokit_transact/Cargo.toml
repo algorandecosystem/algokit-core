@@ -32,3 +32,7 @@ algokit_crypto = { version = "0.1.0", path = "../algokit_crypto" }
 [dev-dependencies]
 pretty_assertions = { workspace = true }
 algokit_transact = { path = '.', features = ["test_utils"] }
+# Test-only: the pq tests derive a real Falcon-1024 account, which needs
+# `algokit_crypto/falcon`. The library dependency above stays falcon-free so
+# targets without a C toolchain (e.g. wasm) can still build it.
+algokit_crypto = { version = "0.1.0", path = "../algokit_crypto", features = ["falcon"] }

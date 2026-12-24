@@ -29,6 +29,11 @@ impl CryptoxideEd25519Keypair {
     }
 }
 
+/// Verifies an Ed25519 `signature` over `msg` by `public_key`.
+pub fn verify(msg: &[u8], public_key: &[u8; 32], signature: &[u8; 64]) -> bool {
+    ed25519::verify(msg, public_key, signature)
+}
+
 impl Signer<[u8; 64]> for CryptoxideEd25519Keypair {
     fn try_sign(&self, msg: &[u8]) -> Result<[u8; 64], SignatureError> {
         Ok(ed25519::signature(msg, &self.keypair))
